@@ -1,0 +1,1 @@
+{"name":"ah-sniper","private":true,"type":"module","scripts":{"collect":"mkdir -p store && node scripts/collect.mjs"},"dependencies":{"prismarine-nbt":"^2.5.0"}}

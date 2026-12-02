@@ -1,0 +1,11 @@
+{
+ "windowDays":14,"halfLifeDays":3,"keepSales":60,"staleMinutes":15,
+ "minProfit":100000,"minPct":0.08,"minConfidence":0.3,
+ "quick":{"minListings":3,"maxRatio":0.88},
+ "value":{"minSales":5,"maxRatio":0.88},
+ "confWeights":{"quick":{"n":0.25,"s":0.25,"d":0.5},"value":{"n":0.5,"s":0.3,"d":0.2}},
+ "weights":{"profit":0.25,"pct":0.15,"liquidity":0.15,"confidence":0.2,"volatility":0.1,"competition":0.05,"capital":0.1},
+ "liqTarget":10,"capitalCap":100000000,
+ "fees":{"durationFee":350,"claimTaxMin":1000000,"claimTax":0.01},
+ "valuableEnchants":{"protection":7,"growth":7,"power":7,"sharpness":7,"legion":5,"rejuvenate":5,"wisdom":5,"last_stand":5,"soul_eater":5,"one_for_all":1}
+}

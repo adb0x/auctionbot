@@ -1,0 +1,49 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AH Sniper</title><style>
+:root{--bg:#0f1117;--p:#181b24;--b:#2a2f3d;--t:#e6e8ee;--m:#8b93a7;--g:#3ddc84;--r:#ff6b6b;--y:#f5c542}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:14px system-ui,sans-serif}
+header{padding:14px 20px;border-bottom:1px solid var(--b);display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+h1{font-size:18px;margin:0}#st{color:var(--m)}#stale{background:#4a1d1d;color:var(--r);padding:8px 20px;display:none}
+.f{display:flex;gap:10px;flex-wrap:wrap;padding:12px 20px;background:var(--p)}.f label{display:flex;flex-direction:column;font-size:11px;color:var(--m);gap:3px}
+input,select{background:var(--bg);color:var(--t);border:1px solid var(--b);border-radius:6px;padding:5px;width:110px}
+.w{overflow-x:auto;padding:0 20px 40px}table{width:100%;border-collapse:collapse;min-width:900px}
+th,td{padding:8px;text-align:right;border-bottom:1px solid var(--b)}th:first-child,td:first-child{text-align:left}th{color:var(--m);font-weight:500}
+tr.r{cursor:pointer}tr.r:hover{background:var(--p)}.n{display:flex;gap:8px;align-items:center}.n img{width:28px;height:28px}
+.g{color:var(--g)}.tag{font-size:11px;padding:2px 6px;border-radius:4px;background:var(--b)}.det td{text-align:left;background:var(--p);white-space:normal}
+.det .c{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}.det h4{margin:0 0 6px;color:var(--y)}.det li{margin:3px 0}
+button{background:var(--b);color:var(--t);border:0;border-radius:6px;padding:4px 8px;cursor:pointer}
+</style></head><body>
+<header><h1>AH Sniper</h1><span id="st">Loading…</span></header><div id="stale"></div>
+<div class="f" id="f"></div><div class="w"><table><thead><tr><th>Item</th><th>Price</th><th>Est. value</th><th>Resale (cons.)</th><th>Net profit</th><th>%</th><th>Sales/day</th><th>Conf.</th><th>Method</th><th>Ends</th><th></th></tr></thead><tbody id="b"></tbody></table></div>
+<script>
+const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const fmt=x=>x==null?'–':x>=1e6?(x/1e6).toFixed(2)+'M':x>=1e3?(x/1e3).toFixed(1)+'K':Math.round(x);
+const ago=t=>{const m=(Date.now()-t)/6e4;return m<60?Math.round(m)+'m ago':m<1440?Math.round(m/60)+'h ago':Math.round(m/1440)+'d ago'};
+const rem=t=>{const s=(t-Date.now())/1e3;return s<=0?'ended':s<3600?Math.round(s/60)+'m':(s/3600).toFixed(1)+'h'};
+const F=[['minProfit','Min profit',0],['minPct','Min profit %',0],['maxPrice','Max price',''],['minVol','Min sales/day',0],['minConf','Min confidence',0]];
+$('f').innerHTML=F.map(([i,l,v])=>`<label>${l}<input id="${i}" type="number" value="${v}" step="any"></label>`).join('')+
+`<label>Method<select id="method"><option value="">All</option><option value="quick">Quick</option><option value="value">Value</option></select></label>
+<label>Category<select id="cat"><option value="">All</option></select></label>
+<label>Sort<select id="sort"><option value="score">Score</option><option value="net">Profit</option><option value="pct">Return %</option><option value="confidence">Confidence</option><option value="volume">Liquidity</option></select></label>`;
+let D=null;document.querySelectorAll('input,select').forEach(e=>e.oninput=render);
+async function load(){try{D=await (await fetch('data/flips.json?'+Date.now())).json()}catch{$('st').textContent='No data yet. Run the workflow once.';return}
+ const cats=[...new Set(D.flips.map(f=>f.category))].sort(),cur=$('cat').value;$('cat').innerHTML='<option value="">All</option>'+cats.map(c=>`<option>${esc(c)}</option>`).join('');$('cat').value=cur;
+ const age=(Date.now()-D.generatedAt)/6e4;$('st').textContent=`Last update ${ago(D.generatedAt)} · ${D.activeBins} active BINs · ${D.newListings} new · ${D.historyKeys} item groups with sales history`;
+ $('stale').style.display=age>D.staleMinutes?'block':'none';$('stale').textContent=`Data is stale (${Math.round(age)} min old). Scheduled runs can be delayed by GitHub.`;render()}
+function render(){if(!D)return;const v=i=>parseFloat($(i).value);
+ const rows=D.flips.filter(f=>f.end>Date.now()&&f.net>=(v('minProfit')||0)&&f.pct*100>=(v('minPct')||0)&&(!v('maxPrice')||f.price<=v('maxPrice'))
+  &&f.volume>=(v('minVol')||0)&&f.confidence>=(v('minConf')||0)&&(!$('method').value||f.method===$('method').value)&&(!$('cat').value||f.category===$('cat').value))
+  .sort((a,b)=>b[$('sort').value]-a[$('sort').value]);
+ $('b').innerHTML=rows.length?rows.map(r=>`<tr class="r" data-u="${r.uuid}"><td><div class="n"><img src="https://sky.coflnet.com/static/icon/${esc(r.id)}" onerror="this.style.display='none'">${esc(r.name)}</div></td>
+ <td>${fmt(r.price)}</td><td>${fmt(r.estimate)}</td><td>${fmt(r.conservative)}</td><td class="g">${fmt(r.net)}</td><td class="g">${(r.pct*100).toFixed(1)}%</td><td>${r.volume}</td><td>${r.confidence}</td>
+ <td><span class="tag">${r.method==='quick'?'Quick':'Value'}</span></td><td>${rem(r.end)}</td><td><button data-c="/viewauction ${r.uuid}">Copy</button></td></tr>`).join(''):'<tr><td colspan="11">No opportunities match the filters.</td></tr>'}
+$('b').onclick=e=>{const c=e.target.dataset.c;if(c){navigator.clipboard.writeText(c);e.target.textContent='Copied';return}
+ const tr=e.target.closest('tr.r');if(!tr)return;const nx=tr.nextElementSibling;if(nx?.classList.contains('det')){nx.remove();return}
+ const r=D.flips.find(f=>f.uuid===tr.dataset.u),a=r.attrs,en=Object.entries(a.enchants).map(([k,l])=>`${esc(k)} ${l}`).join(', ')||'none';
+ const d=document.createElement('tr');d.className='det';d.innerHTML=`<td colspan="11"><div class="c">
+ <div><h4>Item</h4>Stars ${a.stars} · Recomb ${a.recomb?'yes':'no'} · HPB ${a.hpb} · Reforge ${esc(a.reforge)}<br>Scrolls: ${esc(a.scrolls.join(', ')||'none')}${a.pet?`<br>Pet: ${esc(a.pet.tier)}, held ${esc(a.pet.held)}`:''}<br>Enchants: ${en}<br>UUID: ${r.uuid}</div>
+ <div><h4>How it was valued</h4><ul>${r.explanation.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>
+ <div><h4>Comparable sales (${r.nHist})</h4>${r.comparables.map(c=>`${fmt(c.p)} · ${ago(c.t)}`).join('<br>')||'none'}</div>
+ <div><h4>Competing BINs</h4>${r.competing.map(c=>fmt(c.price)).join(', ')||'none'}<br><br>Fees ${fmt(r.fees)} · Volatility ${r.volatility==null?'n/a':(r.volatility*100).toFixed(0)+'%'} · Score ${r.score}</div></div></td>`;tr.after(d)};
+load();setInterval(load,60000);
+</script></body></html>
