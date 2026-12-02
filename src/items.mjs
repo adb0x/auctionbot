@@ -8,8 +8,14 @@ export async function decode(b64) {
   const root = nbt.simplify(parsed);
   return root.i?.[0]?.tag?.ExtraAttributes ?? {};
 }
-// Rough exp buckets (NOT exact levels; replace with a real level table later).
-const expBucket = e => e < 1e6 ? 0 : e < 5e6 ? 1 : e < 25353230 ? 2 : 3;
+// Exact pet level from exp, using the community NEU pet XP table (verified against known level-100 totals).
+const PL = JSON.parse(fs.readFileSync(new URL('./pet_levels.json', import.meta.url)));
+export function petLevel(exp, tier) {
+  const off = PL.offset[tier] ?? 0; let sum = 0, lvl = 1;
+  for (let i = off; i < off + 99; i++) { sum += PL.levels[i]; if (exp >= sum) lvl++; else break; }
+  return lvl; // capped at 100 (levels above 100, e.g. Golden Dragon, are not distinguished)
+}
+const band = l => l >= 100 ? '100' : l === 1 ? '1' : `${Math.floor(l / 10) * 10}s`;
 
 export function normalize(ea, a = {}) {
   if (!ea.id) return null;
@@ -18,7 +24,7 @@ export function normalize(ea, a = {}) {
     enchants: ea.enchantments ?? {}, scrolls: [...(ea.ability_scroll ?? [])].sort(), skin: ea.skin ?? null };
   if (ea.id === 'PET') {
     const p = JSON.parse(ea.petInfo || '{}');
-    o.id = 'PET_' + p.type; o.pet = { tier: p.tier, held: p.heldItem ?? null, lvl: expBucket(p.exp ?? 0) };
+    o.id = 'PET_' + p.type; o.pet = { tier: p.tier, held: p.heldItem ?? null, lvl: petLevel(p.exp ?? 0, p.tier) };
   }
   return o;
 }
@@ -28,6 +34,6 @@ export function keyOf(o) {
     .filter(([k, v]) => k.startsWith('ultimate_') || (C.valuableEnchants[k] && v >= C.valuableEnchants[k]))
     .map(([k, v]) => `${k}${v}`).sort().join(',');
   const hp = o.hpb > 10 ? 'F' : o.hpb > 0 ? 'H' : '0';
-  const pet = o.pet ? `${o.pet.tier}/${o.pet.held}/${o.pet.lvl}` : '';
+  const pet = o.pet ? `${o.pet.tier}/${o.pet.held}/${band(o.pet.lvl)}` : '';
   return [o.id, o.stars, o.recomb, hp, o.scrolls.join('+'), ench, pet, o.skin ?? ''].join('|');
 }

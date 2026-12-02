@@ -14,36 +14,37 @@ tr.r{cursor:pointer}tr.r:hover{background:var(--p)}.n{display:flex;gap:8px;align
 button{background:var(--b);color:var(--t);border:0;border-radius:6px;padding:4px 8px;cursor:pointer}
 </style></head><body>
 <header><h1>AH Sniper</h1><span id="st">Loading…</span></header><div id="stale"></div>
-<div class="f" id="f"></div><div class="w"><table><thead><tr><th>Item</th><th>Price</th><th>Est. value</th><th>Resale (cons.)</th><th>Net profit</th><th>%</th><th>Sales/day</th><th>Conf.</th><th>Method</th><th>Ends</th><th></th></tr></thead><tbody id="b"></tbody></table></div>
+<div class="f" id="f"></div><div class="w"><table><thead><tr><th>Item</th><th>Price</th><th>Est. value</th><th>Resale (cons.)</th><th>Net profit</th><th>%</th><th>Tracked sales</th><th>Listed</th><th>Conf.</th><th>Method</th><th>Ends</th><th></th></tr></thead><tbody id="b"></tbody></table></div>
 <script>
 const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const fmt=x=>x==null?'–':x>=1e6?(x/1e6).toFixed(2)+'M':x>=1e3?(x/1e3).toFixed(1)+'K':Math.round(x);
 const ago=t=>{const m=(Date.now()-t)/6e4;return m<60?Math.round(m)+'m ago':m<1440?Math.round(m/60)+'h ago':Math.round(m/1440)+'d ago'};
 const rem=t=>{const s=(t-Date.now())/1e3;return s<=0?'ended':s<3600?Math.round(s/60)+'m':(s/3600).toFixed(1)+'h'};
-const F=[['minProfit','Min profit',0],['minPct','Min profit %',0],['maxPrice','Max price',''],['minVol','Min sales/day',0],['minConf','Min confidence',0]];
+const F=[['capital','Your capital',localStorage.getItem('cap')||''],['minProfit','Min profit',0],['minPct','Min profit %',0],['maxPrice','Max price',''],['minComps','Min tracked sales',0],['minConf','Min confidence',0]];
 $('f').innerHTML=F.map(([i,l,v])=>`<label>${l}<input id="${i}" type="number" value="${v}" step="any"></label>`).join('')+
 `<label>Method<select id="method"><option value="">All</option><option value="quick">Quick</option><option value="value">Value</option></select></label>
 <label>Category<select id="cat"><option value="">All</option></select></label>
-<label>Sort<select id="sort"><option value="score">Score</option><option value="net">Profit</option><option value="pct">Return %</option><option value="confidence">Confidence</option><option value="volume">Liquidity</option></select></label>`;
-let D=null;document.querySelectorAll('input,select').forEach(e=>e.oninput=render);
-async function load(){try{D=await (await fetch('data/flips.json?'+Date.now())).json()}catch{$('st').textContent='No data yet. Run the workflow once.';return}
+<label>Sort<select id="sort"><option value="score">Score</option><option value="net">Profit</option><option value="pct">Return %</option><option value="confidence">Confidence</option></select></label>`;
+let D=null;document.querySelectorAll('input,select').forEach(e=>e.oninput=()=>{if(e.id==='capital')localStorage.setItem('cap',e.value);render()});
+const gh=location.hostname.match(/^(.+)\.github\.io$/),SRC=new URLSearchParams(location.search).get('src')||(gh?`https://raw.githubusercontent.com/${gh[1]}/${location.pathname.split('/')[1]}/data/flips.json`:'data/flips.json');
+async function load(){try{D=await (await fetch(SRC+'?t='+Date.now(),{cache:'no-store'})).json()}catch{$('st').textContent='No data yet. Run the workflow once.';return}
  const cats=[...new Set(D.flips.map(f=>f.category))].sort(),cur=$('cat').value;$('cat').innerHTML='<option value="">All</option>'+cats.map(c=>`<option>${esc(c)}</option>`).join('');$('cat').value=cur;
  const age=(Date.now()-D.generatedAt)/6e4;$('st').textContent=`Last update ${ago(D.generatedAt)} · ${D.activeBins} active BINs · ${D.newListings} new · ${D.historyKeys} item groups with sales history`;
- $('stale').style.display=age>D.staleMinutes?'block':'none';$('stale').textContent=`Data is stale (${Math.round(age)} min old). Scheduled runs can be delayed by GitHub.`;render()}
+ $('stale').style.display=age>D.staleMinutes?'block':'none';$('stale').textContent=`Data is stale (${Math.round(age)} min old). The collector may be between runs or stopped.`;render()}
 function render(){if(!D)return;const v=i=>parseFloat($(i).value);
  const rows=D.flips.filter(f=>f.end>Date.now()&&f.net>=(v('minProfit')||0)&&f.pct*100>=(v('minPct')||0)&&(!v('maxPrice')||f.price<=v('maxPrice'))
-  &&f.volume>=(v('minVol')||0)&&f.confidence>=(v('minConf')||0)&&(!$('method').value||f.method===$('method').value)&&(!$('cat').value||f.category===$('cat').value))
+  &&f.nHist>=(v('minComps')||0)&&(!v('capital')||f.price<=v('capital'))&&f.confidence>=(v('minConf')||0)&&(!$('method').value||f.method===$('method').value)&&(!$('cat').value||f.category===$('cat').value))
   .sort((a,b)=>b[$('sort').value]-a[$('sort').value]);
  $('b').innerHTML=rows.length?rows.map(r=>`<tr class="r" data-u="${r.uuid}"><td><div class="n"><img src="https://sky.coflnet.com/static/icon/${esc(r.id)}" onerror="this.style.display='none'">${esc(r.name)}</div></td>
- <td>${fmt(r.price)}</td><td>${fmt(r.estimate)}</td><td>${fmt(r.conservative)}</td><td class="g">${fmt(r.net)}</td><td class="g">${(r.pct*100).toFixed(1)}%</td><td>${r.volume}</td><td>${r.confidence}</td>
- <td><span class="tag">${r.method==='quick'?'Quick':'Value'}</span></td><td>${rem(r.end)}</td><td><button data-c="/viewauction ${r.uuid}">Copy</button></td></tr>`).join(''):'<tr><td colspan="11">No opportunities match the filters.</td></tr>'}
+ <td>${fmt(r.price)}</td><td>${fmt(r.estimate)}</td><td>${fmt(r.conservative)}</td><td class="g">${fmt(r.net)}</td><td class="g">${(r.pct*100).toFixed(1)}%</td><td>${r.nHist}</td><td>${r.competitors}</td><td>${r.confidence}</td>
+ <td><span class="tag">${r.method==='quick'?'Quick':'Value'}</span></td><td>${rem(r.end)}</td><td><button data-c="/viewauction ${r.uuid}">Copy</button></td></tr>`).join(''):'<tr><td colspan="12">No opportunities match the filters.</td></tr>'}
 $('b').onclick=e=>{const c=e.target.dataset.c;if(c){navigator.clipboard.writeText(c);e.target.textContent='Copied';return}
  const tr=e.target.closest('tr.r');if(!tr)return;const nx=tr.nextElementSibling;if(nx?.classList.contains('det')){nx.remove();return}
  const r=D.flips.find(f=>f.uuid===tr.dataset.u),a=r.attrs,en=Object.entries(a.enchants).map(([k,l])=>`${esc(k)} ${l}`).join(', ')||'none';
- const d=document.createElement('tr');d.className='det';d.innerHTML=`<td colspan="11"><div class="c">
- <div><h4>Item</h4>Stars ${a.stars} · Recomb ${a.recomb?'yes':'no'} · HPB ${a.hpb} · Reforge ${esc(a.reforge)}<br>Scrolls: ${esc(a.scrolls.join(', ')||'none')}${a.pet?`<br>Pet: ${esc(a.pet.tier)}, held ${esc(a.pet.held)}`:''}<br>Enchants: ${en}<br>UUID: ${r.uuid}</div>
+ const d=document.createElement('tr');d.className='det';d.innerHTML=`<td colspan="12"><div class="c">
+ <div><h4>Item</h4>Stars ${a.stars} · Recomb ${a.recomb?'yes':'no'} · HPB ${a.hpb} · Reforge ${esc(a.reforge)}<br>Scrolls: ${esc(a.scrolls.join(', ')||'none')}${a.pet?`<br>Pet: ${esc(a.pet.tier)} Lv ${a.pet.lvl}, held ${esc(a.pet.held)}`:''}<br>Enchants: ${en}<br>UUID: ${r.uuid}<br><span style="color:var(--m)">Compared against: ${esc(r.group.split('|').join(' · '))}</span></div>
  <div><h4>How it was valued</h4><ul>${r.explanation.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>
  <div><h4>Comparable sales (${r.nHist})</h4>${r.comparables.map(c=>`${fmt(c.p)} · ${ago(c.t)}`).join('<br>')||'none'}</div>
  <div><h4>Competing BINs</h4>${r.competing.map(c=>fmt(c.price)).join(', ')||'none'}<br><br>Fees ${fmt(r.fees)} · Volatility ${r.volatility==null?'n/a':(r.volatility*100).toFixed(0)+'%'} · Score ${r.score}</div></div></td>`;tr.after(d)};
-load();setInterval(load,60000);
+load();setInterval(load,30000);
 </script></body></html>

@@ -12,9 +12,9 @@ export function histStats(sales, now) {
   const w = kept.map(r => ({ p: r.p, w: 0.5 ** ((now - r.t) / (C.halfLifeDays * DAY)) })).sort((a, b) => a.p - b.p);
   const tot = w.reduce((s, x) => s + x.w, 0); let c = 0, wmed = w[0].p;
   for (const x of w) { c += x.w; if (c >= tot / 2) { wmed = x.p; break; } }
-  const mk = med(kept.map(r => r.p)), span = Math.max(1, (now - Math.min(...kept.map(r => r.t))) / DAY);
+  const mk = med(kept.map(r => r.p));
   return { n: kept.length, outliers: rows.length - kept.length, wmed, median: mk,
-    vol: 1.4826 * med(kept.map(r => Math.abs(r.p - mk))) / mk, perDay: kept.length / span };
+    vol: 1.4826 * med(kept.map(r => Math.abs(r.p - mk))) / mk };
 }
 export function fees(resale) {
   const lf = resale < 1e7 ? 0.01 : resale < 1e8 ? 0.02 : 0.025, f = C.fees;
@@ -27,12 +27,12 @@ function build(method, l, est, cons, h, others, why) {
     cs = h.vol == null ? 0 : 1 - Math.min(1, h.vol / 0.25), cd = Math.min(1, others.length / 5);
   const conf = w.n * cn + w.s * cs + w.d * cd;
   if (conf < C.minConfidence) return null;
-  const W = C.weights, vol = h.vol ?? 0.3, liq = h.perDay ?? 0;
+  const W = C.weights, vol = h.vol ?? 0.3;
   const score = 100 * (W.profit * Math.min(1, Math.log10(1 + net) / Math.log10(5e7)) + W.pct * Math.min(1, pct / 0.5)
-    + W.liquidity * Math.min(1, liq / C.liqTarget) + W.confidence * conf + W.volatility * (1 - Math.min(1, vol / 0.3))
+    + W.confidence * conf + W.volatility * (1 - Math.min(1, vol / 0.3))
     + W.competition * (1 - Math.min(1, others.length / 20)) + W.capital * (1 - Math.min(1, l.price / C.capitalCap)));
   return { method, price: l.price, estimate: Math.round(est), conservative: Math.round(cons), fees: Math.round(fee),
-    net: Math.round(net), pct, volume: +liq.toFixed(2), volatility: h.vol ?? null, confidence: +conf.toFixed(2),
+    net: Math.round(net), pct, competitors: others.length, volatility: h.vol ?? null, confidence: +conf.toFixed(2),
     score: +score.toFixed(1), histMedian: h.median ?? null, nHist: h.n || 0, lowestOther: others[0]?.price ?? null,
     explanation: [...why, `Net = resale ${fmt(cons)} - price ${fmt(l.price)} - fees ${fmt(fee)} = ${fmt(net)}.`,
       `Confidence ${conf.toFixed(2)} from ${h.n || 0} comparable sales, volatility ${h.vol == null ? 'unknown' : (h.vol * 100).toFixed(0) + '%'}, ${others.length} competing BINs.`] };

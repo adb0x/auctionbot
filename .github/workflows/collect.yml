@@ -1,30 +1,29 @@
 name: collect
+# One job loops for ~5.5h polling every 60s, then re-triggers itself. Cron is only a backup if the chain breaks.
 on:
-  schedule: [{ cron: '*/5 * * * *' }]   # GitHub may delay or skip runs; see notes
+  schedule: [{ cron: '*/20 * * * *' }]
   workflow_dispatch:
 concurrency: { group: collect, cancel-in-progress: false }
-permissions: { contents: write, pages: write, id-token: write }
+permissions: { contents: write, actions: write }
 jobs:
   run:
     runs-on: ubuntu-latest
-    environment: { name: github-pages }
+    timeout-minutes: 350
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/checkout@v4          # persisted data lives on a single-commit `data` branch (no repo bloat)
+      - uses: actions/checkout@v4          # persisted data lives on a single-commit `data` branch
         with: { ref: data, path: store }
         continue-on-error: true
       - uses: actions/setup-node@v4
         with: { node-version: 20 }
       - run: npm install --no-audit --no-fund
-      - run: mkdir -p store && node scripts/collect.mjs
-      - run: mkdir -p docs/data && cp store/flips.json docs/data/
-      - uses: actions/upload-pages-artifact@v3
-        with: { path: docs }
-      - uses: actions/deploy-pages@v4
-      - name: persist data
-        run: |
-          cd store
-          [ -d .git ] || { git init -q -b data; git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"; }
-          git config user.name bot; git config user.email bot@users.noreply.github.com
-          git add -A; git commit -q --amend -m data || git commit -q -m data
-          git push -f origin HEAD:data
+      - name: collect (loop)
+        run: node scripts/collect.mjs
+        env:
+          LOOP_MINUTES: 335
+          INTERVAL_SECONDS: 60
+          REMOTE: https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git
+      - name: start next run
+        if: always()
+        run: gh workflow run collect.yml --repo ${{ github.repository }}
+        env: { GH_TOKEN: '${{ github.token }}' }
